@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../profile/providers/profile_provider.dart';
 import 'onboarding_screen.dart';

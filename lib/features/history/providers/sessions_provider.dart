@@ -5,16 +5,42 @@ import '../../../models/walk_session.dart';
 import '../../../models/gps_path.dart';
 import '../../../database/isar_provider.dart';
 
-// All sessions provider
+// All sessions provider (used only for full exports / stats)
 final sessionsProvider = FutureProvider<List<WalkSession>>((ref) async {
   final isar = ref.watch(isarProvider);
+  return await isar.walkSessions.where().sortByStartTimeDesc().findAll();
+});
 
-  final sessions = await isar.walkSessions
+// Sessions by month — key is year * 100 + month (e.g. 202603 for March 2026)
+final sessionsByMonthProvider =
+    FutureProvider.family<List<WalkSession>, int>((ref, monthKey) async {
+  final isar = ref.watch(isarProvider);
+  final year = monthKey ~/ 100;
+  final month = monthKey % 100;
+  final start = DateTime(year, month, 1);
+  final end = month == 12 ? DateTime(year + 1, 1, 1) : DateTime(year, month + 1, 1);
+
+  return await isar.walkSessions
       .where()
+      .filter()
+      .startTimeBetween(start, end.subtract(const Duration(seconds: 1)))
       .sortByStartTimeDesc()
       .findAll();
+});
 
-  return sessions;
+// Sessions by week — key is the Monday of the week as millisecondsSinceEpoch
+final sessionsByWeekProvider =
+    FutureProvider.family<List<WalkSession>, int>((ref, weekStartMs) async {
+  final isar = ref.watch(isarProvider);
+  final start = DateTime.fromMillisecondsSinceEpoch(weekStartMs);
+  final end = start.add(const Duration(days: 7));
+
+  return await isar.walkSessions
+      .where()
+      .filter()
+      .startTimeBetween(start, end.subtract(const Duration(seconds: 1)))
+      .sortByStartTimeDesc()
+      .findAll();
 });
 
 // Sessions by date provider
@@ -98,6 +124,8 @@ class SessionsNotifier extends StateNotifier<void> {
     // Refresh providers
     _ref.invalidate(sessionsProvider);
     _ref.invalidate(recentSessionsProvider);
+    _ref.invalidate(sessionsByMonthProvider);
+    _ref.invalidate(sessionsByWeekProvider);
   }
 
   Future<void> updateSessionMood(int sessionId, String mood) async {

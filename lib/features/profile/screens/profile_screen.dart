@@ -62,10 +62,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final profile = ref.read(userProfileProvider).profile;
     if (profile == null) return;
 
-    profile.name = _nameController.text.trim();
-    profile.height = double.tryParse(_heightController.text) ?? profile.height;
-    profile.weight = double.tryParse(_weightController.text) ?? profile.weight;
-    profile.age = int.tryParse(_ageController.text) ?? profile.age;
+    final name = _nameController.text.trim();
+    final height = double.tryParse(_heightController.text);
+    final weight = double.tryParse(_weightController.text);
+    final age = int.tryParse(_ageController.text);
+
+    // Validate bounds
+    final errors = <String>[];
+    if (name.isEmpty) errors.add('Name cannot be empty');
+    if (height == null || height < 50 || height > 300) {
+      errors.add('Height must be between 50–300 cm');
+    }
+    if (weight == null || weight < 10 || weight > 500) {
+      errors.add('Weight must be between 10–500 kg');
+    }
+    if (age == null || age < 1 || age > 120) {
+      errors.add('Age must be between 1–120');
+    }
+
+    if (errors.isNotEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errors.first)),
+        );
+      }
+      return;
+    }
+
+    profile.name = name;
+    profile.height = height!;
+    profile.weight = weight!;
+    profile.age = age!;
     profile.gender = _selectedGender;
     profile.accentColor = _selectedAccentColor;
 
@@ -735,7 +762,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(title),
         content: TextField(
           controller: controller,
@@ -746,22 +773,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
               final value = int.tryParse(controller.text);
               if (value != null && value > 0) {
+                final nav = Navigator.of(dialogContext);
                 await onSave(value);
                 ref.invalidate(goalsProvider);
-                if (mounted) Navigator.pop(context);
+                nav.pop();
               }
             },
             child: const Text('Save'),
           ),
         ],
       ),
-    );
+    ).then((_) => controller.dispose());
   }
 }

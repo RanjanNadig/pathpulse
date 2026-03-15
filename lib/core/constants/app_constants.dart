@@ -1,7 +1,10 @@
+import 'package:flutter/material.dart';
+
 class AppConstants {
   // App name
   static const String appName = 'PathPulse';
   static const String appTagline = 'Track Your Journey';
+  static const String appVersion = '1.2.0';
 
   // GPS tracking settings
   static const int gpsUpdateIntervalSeconds = 5;
@@ -32,13 +35,13 @@ class AppConstants {
     'energetic': 'Energetic',
   };
 
-  // Mood icons
-  static const Map<String, String> moodIcons = {
-    'great': '😊',
-    'normal': '😐',
-    'tired': '😴',
-    'stressed': '😰',
-    'energetic': '⚡',
+  // Mood icons (Material icons — no emojis)
+  static const Map<String, IconData> moodIcons = {
+    'great':     Icons.sentiment_very_satisfied_rounded,
+    'normal':    Icons.sentiment_neutral_rounded,
+    'tired':     Icons.bedtime_rounded,
+    'stressed':  Icons.warning_amber_rounded,
+    'energetic': Icons.directions_run_rounded,
   };
 
   // Accent colors

@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../models/walk_session.dart';
 import '../providers/sessions_provider.dart';
 import '../../profile/providers/profile_provider.dart';
 import 'session_detail_screen.dart';
+
+enum _ViewMode { week, month }
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -17,26 +19,46 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
-  DateTime _selectedMonth = DateTime.now();
+  _ViewMode _viewMode = _ViewMode.week;
+
+  // Week mode: Monday of the displayed week
+  late DateTime _selectedWeekStart;
+
+  // Month mode: first day of the displayed month
+  late DateTime _selectedMonth;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _selectedWeekStart = _mondayOf(now);
+    _selectedMonth = DateTime(now.year, now.month);
+  }
+
+  // Returns the Monday of the week containing [date]
+  DateTime _mondayOf(DateTime date) {
+    final diff = date.weekday - DateTime.monday;
+    return DateTime(date.year, date.month, date.day - diff);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final sessionsAsync = ref.watch(sessionsProvider);
     final accentColor = ref.watch(currentAccentColorProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final sessionsAsync = _viewMode == _ViewMode.week
+        ? ref.watch(sessionsByWeekProvider(_selectedWeekStart.millisecondsSinceEpoch))
+        : ref.watch(sessionsByMonthProvider(
+            _selectedMonth.year * 100 + _selectedMonth.month));
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF000000) : const Color(0xFFF5F5F5),
       body: SafeArea(
         child: Column(
           children: [
-            // Header
             _buildHeader(context, accentColor, isDark),
-
-            // Month selector
-            _buildMonthSelector(context, accentColor, isDark),
-
-            // Sessions list
+            _buildViewToggle(context, accentColor, isDark),
+            _buildPeriodSelector(context, accentColor, isDark),
             Expanded(
               child: sessionsAsync.when(
                 data: (sessions) => sessions.isEmpty
@@ -85,7 +107,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: accentColor.withOpacity(0.1),
+              color: accentColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(Icons.history_rounded, color: accentColor),
@@ -95,10 +117,63 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  Widget _buildMonthSelector(BuildContext context, Color accentColor, bool isDark) {
+  /// Week / Month toggle pill
+  Widget _buildViewToggle(BuildContext context, Color accentColor, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            _toggleChip(context, 'Week', _ViewMode.week, accentColor, isDark),
+            _toggleChip(context, 'Month', _ViewMode.month, accentColor, isDark),
+          ],
+        ),
+      ),
+    ).animate().fadeIn(delay: 350.ms);
+  }
+
+  Widget _toggleChip(BuildContext context, String label, _ViewMode mode,
+      Color accentColor, bool isDark) {
+    final selected = _viewMode == mode;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _viewMode = mode),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? accentColor : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: selected
+                      ? Colors.black
+                      : (isDark ? Colors.white54 : Colors.black45),
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Navigation arrows + period label
+  Widget _buildPeriodSelector(BuildContext context, Color accentColor, bool isDark) {
+    final label = _viewMode == _ViewMode.week
+        ? _weekLabel(_selectedWeekStart)
+        : DateFormat('MMMM yyyy').format(_selectedMonth);
+
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -107,25 +182,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            onPressed: () {
-              setState(() {
-                _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month - 1);
-              });
-            },
+            onPressed: _goBack,
             icon: Icon(Icons.chevron_left, color: accentColor),
           ),
           Text(
-            DateFormat('MMMM yyyy').format(_selectedMonth),
+            label,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
           ),
           IconButton(
-            onPressed: () {
-              setState(() {
-                _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1);
-              });
-            },
+            onPressed: _goForward,
             icon: Icon(Icons.chevron_right, color: accentColor),
           ),
         ],
@@ -133,7 +200,37 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.1, end: 0);
   }
 
+  void _goBack() {
+    setState(() {
+      if (_viewMode == _ViewMode.week) {
+        _selectedWeekStart = _selectedWeekStart.subtract(const Duration(days: 7));
+      } else {
+        _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month - 1);
+      }
+    });
+  }
+
+  void _goForward() {
+    setState(() {
+      if (_viewMode == _ViewMode.week) {
+        _selectedWeekStart = _selectedWeekStart.add(const Duration(days: 7));
+      } else {
+        _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1);
+      }
+    });
+  }
+
+  /// "10 Mar – 16 Mar 2026"  or  "31 Mar – 6 Apr 2026" for cross-month weeks
+  String _weekLabel(DateTime monday) {
+    final sunday = monday.add(const Duration(days: 6));
+    if (monday.month == sunday.month) {
+      return '${DateFormat('d').format(monday)} – ${DateFormat('d MMM yyyy').format(sunday)}';
+    }
+    return '${DateFormat('d MMM').format(monday)} – ${DateFormat('d MMM yyyy').format(sunday)}';
+  }
+
   Widget _buildEmptyState(BuildContext context, Color accentColor, bool isDark) {
+    final label = _viewMode == _ViewMode.week ? 'this week' : 'this month';
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -142,18 +239,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             width: 100,
             height: 100,
             decoration: BoxDecoration(
-              color: accentColor.withOpacity(0.1),
+              color: accentColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(32),
             ),
             child: Icon(
               Icons.history_rounded,
               size: 48,
-              color: accentColor.withOpacity(0.5),
+              color: accentColor.withValues(alpha: 0.5),
             ),
           ),
           const SizedBox(height: 24),
           Text(
-            'No Activity Yet',
+            'No walks $label',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -170,37 +267,26 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  Widget _buildSessionsList(BuildContext context, List sessions, Color accentColor, bool isDark) {
-    // Filter sessions by selected month
-    final filteredSessions = sessions.where((session) {
-      final sessionDate = session.startTime as DateTime;
-      return sessionDate.year == _selectedMonth.year &&
-          sessionDate.month == _selectedMonth.month;
-    }).toList();
-
-    if (filteredSessions.isEmpty) {
-      return _buildEmptyState(context, accentColor, isDark);
-    }
-
-    // Group sessions by date
-    final Map<String, List> groupedSessions = {};
-    for (final session in filteredSessions) {
-      final dateKey = DateFormat('yyyy-MM-dd').format(session.startTime as DateTime);
-      groupedSessions.putIfAbsent(dateKey, () => []).add(session);
+  Widget _buildSessionsList(BuildContext context, List<WalkSession> sessions,
+      Color accentColor, bool isDark) {
+    // Group sessions by calendar date (descending)
+    final Map<String, List<WalkSession>> grouped = {};
+    for (final session in sessions) {
+      final key = DateFormat('yyyy-MM-dd').format(session.startTime);
+      grouped.putIfAbsent(key, () => []).add(session);
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(20),
-      itemCount: groupedSessions.length,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      itemCount: grouped.length,
       itemBuilder: (context, index) {
-        final dateKey = groupedSessions.keys.elementAt(index);
-        final daySessions = groupedSessions[dateKey]!;
+        final dateKey = grouped.keys.elementAt(index);
+        final daySessions = grouped[dateKey]!;
         final date = DateTime.parse(dateKey);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Date header
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
@@ -211,11 +297,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     ),
               ),
             ),
-            // Sessions for this day
-            ...daySessions.map((session) => _buildSessionCard(context, session, accentColor, isDark)),
+            ...daySessions.map(
+                (s) => _buildSessionCard(context, s, accentColor, isDark)),
             const SizedBox(height: 16),
           ],
-        ).animate().fadeIn(delay: Duration(milliseconds: index * 100)).slideX(begin: 0.1, end: 0);
+        ).animate().fadeIn(delay: Duration(milliseconds: index * 80)).slideX(begin: 0.1, end: 0);
       },
     );
   }
@@ -224,34 +310,24 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
-    final sessionDate = DateTime(date.year, date.month, date.day);
-
-    if (sessionDate == today) {
-      return 'Today';
-    } else if (sessionDate == yesterday) {
-      return 'Yesterday';
-    } else {
-      return DateFormat('EEEE, MMMM d').format(date);
-    }
+    final d = DateTime(date.year, date.month, date.day);
+    if (d == today) return 'Today';
+    if (d == yesterday) return 'Yesterday';
+    return DateFormat('EEEE, d MMMM').format(date);
   }
 
-  Widget _buildSessionCard(BuildContext context, dynamic session, Color accentColor, bool isDark) {
-    final startTime = session.startTime as DateTime;
-    final duration = Duration(seconds: session.durationInSeconds as int);
-    final distanceMeters = session.distanceInMeters as double;
-    final steps = session.steps as int;
-    final calories = session.calories as double;
-    final mood = session.mood as String?;
+  Widget _buildSessionCard(BuildContext context, WalkSession session,
+      Color accentColor, bool isDark) {
+    final duration = Duration(seconds: session.durationInSeconds);
+    final distanceMeters = session.distanceInMeters;
 
     return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => SessionDetailScreen(sessionId: session.id as int),
-          ),
-        );
-      },
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SessionDetailScreen(sessionId: session.id!),
+        ),
+      ),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
@@ -259,32 +335,31 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isDark ? Colors.white10 : Colors.black.withOpacity(0.05),
+            color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
           ),
         ),
         child: Row(
           children: [
-            // Time and mood
+            // Time + mood icon
             Container(
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: accentColor.withOpacity(0.1),
+                color: accentColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (mood != null)
-                    Text(
-                      AppConstants.moodIcons[mood] ?? '🚶',
-                      style: const TextStyle(fontSize: 20),
-                    )
-                  else
-                    Icon(Icons.directions_walk_rounded, color: accentColor, size: 24),
+                  Icon(
+                    AppConstants.moodIcons[session.mood] ??
+                        Icons.directions_walk_rounded,
+                    color: accentColor,
+                    size: 22,
+                  ),
                   const SizedBox(height: 2),
                   Text(
-                    DateFormat.Hm().format(startTime),
+                    DateFormat('hh:mm a').format(session.startTime),
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
                 ],
@@ -298,76 +373,60 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 children: [
                   Row(
                     children: [
-                      _buildMiniStat(
-                        context,
-                        icon: Icons.timer_outlined,
-                        value: _formatDuration(duration),
-                      ),
+                      _miniStat(context, Icons.timer_outlined,
+                          _formatDuration(duration)),
                       const SizedBox(width: 16),
-                      _buildMiniStat(
-                        context,
-                        icon: Icons.route_rounded,
-                        value: distanceMeters >= 1000
-                            ? '${(distanceMeters / 1000).toStringAsFixed(2)} km'
-                            : '${distanceMeters.toStringAsFixed(0)} m',
-                      ),
+                      _miniStat(
+                          context,
+                          Icons.route_rounded,
+                          distanceMeters >= 1000
+                              ? '${(distanceMeters / 1000).toStringAsFixed(2)} km'
+                              : '${distanceMeters.toStringAsFixed(0)} m'),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _buildMiniStat(
-                        context,
-                        icon: Icons.directions_walk_rounded,
-                        value: NumberFormat('#,###').format(steps),
-                      ),
+                      _miniStat(context, Icons.directions_walk_rounded,
+                          NumberFormat('#,###').format(session.steps)),
                       const SizedBox(width: 16),
-                      _buildMiniStat(
-                        context,
-                        icon: Icons.local_fire_department_outlined,
-                        value: '${calories.toStringAsFixed(0)} kcal',
-                      ),
+                      _miniStat(
+                          context,
+                          Icons.local_fire_department_outlined,
+                          '${session.calories.toStringAsFixed(0)} kcal'),
                     ],
                   ),
                 ],
               ),
             ),
-            // Arrow
-            Icon(
-              Icons.chevron_right,
-              color: isDark ? Colors.white24 : Colors.black26,
-            ),
+            Icon(Icons.chevron_right,
+                color: isDark ? Colors.white24 : Colors.black26),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMiniStat(BuildContext context, {required IconData icon, required String value}) {
+  Widget _miniStat(BuildContext context, IconData icon, String value) {
+    final dim = Theme.of(context).brightness == Brightness.dark
+        ? Colors.white38
+        : Colors.black38;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+        Icon(icon, size: 14, color: dim),
         const SizedBox(width: 4),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        Text(value, style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
 
-  String _formatDuration(Duration duration) {
-    final hours = duration.inHours;
-    final minutes = duration.inMinutes.remainder(60);
-    final seconds = duration.inSeconds.remainder(60);
-
-    if (hours > 0) {
-      return '${hours}h ${minutes}m';
-    } else if (minutes > 0) {
-      return '${minutes}m ${seconds}s';
-    } else {
-      return '${seconds}s';
-    }
+  String _formatDuration(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes.remainder(60);
+    final s = d.inSeconds.remainder(60);
+    if (h > 0) return '${h}h ${m}m';
+    if (m > 0) return '${m}m ${s}s';
+    return '${s}s';
   }
 }

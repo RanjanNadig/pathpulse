@@ -42,6 +42,7 @@ final locationServiceProvider = StateNotifierProvider<LocationService, LocationS
 class LocationService extends StateNotifier<LocationState> {
   StreamSubscription<Position>? _positionStreamSubscription;
   final List<LatLng> _pathPoints = [];
+  final List<Position> _positions = []; // stores real timestamps + accuracy
   int? _currentSessionId;
 
   LocationService() : super(LocationState());
@@ -108,6 +109,7 @@ class LocationService extends StateNotifier<LocationState> {
 
       final point = LatLng(position.latitude, position.longitude);
       _pathPoints.add(point);
+      _positions.add(position);
 
       state = state.copyWith(
         currentPosition: position,
@@ -131,15 +133,13 @@ class LocationService extends StateNotifier<LocationState> {
   List<GPSPath> getPathPoints() {
     if (_currentSessionId == null) return [];
 
-    return _pathPoints.asMap().entries.map((entry) {
+    return _positions.map((pos) {
       return GPSPath(
         sessionId: _currentSessionId!,
-        latitude: entry.value.latitude,
-        longitude: entry.value.longitude,
-        timestamp: DateTime.now().subtract(Duration(
-          milliseconds: (_pathPoints.length - entry.key - 1) * 5000,
-        )),
-        accuracy: 10.0, // Default accuracy for stored points
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        timestamp: pos.timestamp,     // real timestamp from GPS hardware
+        accuracy: pos.accuracy,       // real accuracy in metres
       );
     }).toList();
   }
@@ -147,6 +147,7 @@ class LocationService extends StateNotifier<LocationState> {
   // Clear path
   void clearPath() {
     _pathPoints.clear();
+    _positions.clear();
     state = state.copyWith(pathPoints: []);
   }
 

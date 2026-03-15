@@ -34,13 +34,14 @@ class ProfileState {
 // User profile provider
 final userProfileProvider = StateNotifierProvider<UserProfileNotifier, ProfileState>((ref) {
   final isar = ref.watch(isarProvider);
-  return UserProfileNotifier(isar);
+  return UserProfileNotifier(isar, ref);
 });
 
 class UserProfileNotifier extends StateNotifier<ProfileState> {
   final Isar _isar;
+  final Ref _ref;
 
-  UserProfileNotifier(this._isar) : super(ProfileState(isLoading: true)) {
+  UserProfileNotifier(this._isar, this._ref) : super(ProfileState(isLoading: true)) {
     loadProfile();
   }
 
@@ -50,8 +51,22 @@ class UserProfileNotifier extends StateNotifier<ProfileState> {
     try {
       final profile = await _isar.userProfiles.get(0);
       state = ProfileState(profile: profile, isLoading: false);
+
+      // Restore saved theme preference on cold launch
+      if (profile != null) {
+        _ref.read(themeModeProvider.notifier).state =
+            _parseThemeMode(profile.themeMode);
+      }
     } catch (e) {
       state = ProfileState(error: e.toString(), isLoading: false);
+    }
+  }
+
+  static ThemeMode _parseThemeMode(String? mode) {
+    switch (mode) {
+      case 'dark':   return ThemeMode.dark;
+      case 'light':  return ThemeMode.light;
+      default:       return ThemeMode.system;
     }
   }
 

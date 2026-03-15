@@ -6,12 +6,13 @@ import '../models/walk_session.dart';
 import '../models/gps_path.dart';
 import '../models/daily_summary.dart';
 import '../models/goals.dart';
+import '../models/streaks.dart';
 import '../models/user_profile.dart';
 import '../database/isar_provider.dart';
 import 'location_service.dart';
 import 'step_service.dart';
+import 'notification_service.dart';
 import '../core/utils/helpers.dart';
-import '../core/constants/app_constants.dart';
 
 // Tracking state
 enum TrackingStatus { idle, tracking, paused }
@@ -26,6 +27,7 @@ class TrackingState {
   final double currentPace;
   final double averagePace;
   final DateTime? startTime;
+  final bool stepsOnly; // true = no GPS, pedometer only
 
   TrackingState({
     this.status = TrackingStatus.idle,
@@ -37,6 +39,7 @@ class TrackingState {
     this.currentPace = 0,
     this.averagePace = 0,
     this.startTime,
+    this.stepsOnly = false,
   });
 
   TrackingState copyWith({
@@ -49,6 +52,7 @@ class TrackingState {
     double? currentPace,
     double? averagePace,
     DateTime? startTime,
+    bool? stepsOnly,
   }) {
     return TrackingState(
       status: status ?? this.status,
@@ -60,6 +64,7 @@ class TrackingState {
       currentPace: currentPace ?? this.currentPace,
       averagePace: averagePace ?? this.averagePace,
       startTime: startTime ?? this.startTime,
+      stepsOnly: stepsOnly ?? this.stepsOnly,
     );
   }
 }
@@ -69,20 +74,24 @@ final trackingServiceProvider = StateNotifierProvider<TrackingService, TrackingS
   final isar = ref.watch(isarProvider);
   final locationService = ref.watch(locationServiceProvider.notifier);
   final stepService = ref.watch(stepServiceProvider.notifier);
-  return TrackingService(isar, locationService, stepService);
+  final notifications = ref.watch(notificationServiceProvider);
+  return TrackingService(isar, locationService, stepService, notifications);
 });
 
 class TrackingService extends StateNotifier<TrackingState> {
   final Isar _isar;
   final LocationService _locationService;
   final StepService _stepService;
+  final NotificationService _notifications;
 
   Timer? _durationTimer;
   Timer? _saveTimer;
   final List<GPSPath> _currentPath = [];
   UserProfile? _userProfile;
 
-  TrackingService(this._isar, this._locationService, this._stepService) : super(TrackingState()) {
+  TrackingService(this._isar, this._locationService, this._stepService,
+      this._notifications)
+      : super(TrackingState()) {
     _loadUserProfile();
   }
 
@@ -91,10 +100,11 @@ class TrackingService extends StateNotifier<TrackingState> {
   }
 
   // Start a new walking session
-  Future<void> startSession() async {
+  // [stepsOnly] = true skips GPS entirely — only pedometer + timer
+  Future<void> startSession({bool stepsOnly = false}) async {
     final session = WalkSession.create(
       startTime: DateTime.now(),
-      trackingMode: 'both',
+      trackingMode: stepsOnly ? 'steps_only' : 'both',
     );
 
     // Save session to get ID
@@ -103,8 +113,10 @@ class TrackingService extends StateNotifier<TrackingState> {
     });
     session.id = sessionId;
 
-    // Start services
-    await _locationService.startTracking(sessionId);
+    // Start location only when needed
+    if (!stepsOnly) {
+      await _locationService.startTracking(sessionId);
+    }
     _stepService.startSession();
 
     // Start timers
@@ -114,6 +126,15 @@ class TrackingService extends StateNotifier<TrackingState> {
       status: TrackingStatus.tracking,
       currentSession: session,
       startTime: DateTime.now(),
+      stepsOnly: stepsOnly,
+    );
+
+    // Show persistent notification immediately
+    await _notifications.showTrackingNotification(
+      durationSeconds: 0,
+      steps: 0,
+      distanceKm: 0,
+      stepsOnly: stepsOnly,
     );
   }
 
@@ -121,11 +142,16 @@ class TrackingService extends StateNotifier<TrackingState> {
   void pauseSession() {
     _durationTimer?.cancel();
     _stepService.stopSession();
+    if (!state.stepsOnly) _locationService.stopTracking();
     state = state.copyWith(status: TrackingStatus.paused);
   }
 
   // Resume the session
-  void resumeSession() {
+  Future<void> resumeSession() async {
+    if (!state.stepsOnly) {
+      final sessionId = state.currentSession?.id;
+      if (sessionId != null) await _locationService.startTracking(sessionId);
+    }
     _stepService.startSession();
     _startTimers();
     state = state.copyWith(status: TrackingStatus.tracking);
@@ -136,7 +162,7 @@ class TrackingService extends StateNotifier<TrackingState> {
     _durationTimer?.cancel();
     _saveTimer?.cancel();
 
-    await _locationService.stopTracking();
+    if (!state.stepsOnly) await _locationService.stopTracking();
     final steps = _stepService.stopSession();
 
     final session = state.currentSession;
@@ -165,6 +191,9 @@ class TrackingService extends StateNotifier<TrackingState> {
     // Update daily summary
     await _updateDailySummary(session);
 
+    // Dismiss persistent notification
+    await _notifications.dismissTrackingNotification();
+
     // Reset state
     _currentPath.clear();
     state = TrackingState();
@@ -177,8 +206,9 @@ class TrackingService extends StateNotifier<TrackingState> {
     _durationTimer?.cancel();
     _saveTimer?.cancel();
 
-    await _locationService.stopTracking();
+    if (!state.stepsOnly) await _locationService.stopTracking();
     _stepService.resetSession();
+    await _notifications.dismissTrackingNotification();
 
     final session = state.currentSession;
     if (session != null) {
@@ -241,13 +271,24 @@ class TrackingService extends StateNotifier<TrackingState> {
         }
       }
 
-      state = state.copyWith(
+      final updatedState = state.copyWith(
         durationSeconds: newDuration,
         distanceMeters: distance,
         steps: stepState.sessionSteps,
         calories: calories,
         averagePace: avgPace,
       );
+      state = updatedState;
+
+      // Update persistent notification every 5 seconds to avoid I/O overhead
+      if (newDuration % 5 == 0) {
+        _notifications.showTrackingNotification(
+          durationSeconds: newDuration,
+          steps: stepState.sessionSteps,
+          distanceKm: distance / 1000.0,
+          stepsOnly: state.stepsOnly,
+        );
+      }
     });
   }
 
@@ -287,5 +328,43 @@ class TrackingService extends StateNotifier<TrackingState> {
 
       await _isar.dailySummarys.put(summary);
     });
+
+    // Update streak outside the write transaction
+    final saved = await _isar.dailySummarys
+        .where()
+        .filter()
+        .dateEqualTo(today)
+        .findFirst();
+    if (saved != null &&
+        (saved.stepGoalAchieved || saved.distanceGoalAchieved)) {
+      await _updateStreak();
+    }
+  }
+
+  Future<void> _updateStreak() async {
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+
+    final streaks = await _isar.streaks.get(0) ?? Streaks();
+
+    // Skip if already counted today
+    if (streaks.lastActivityDate != null) {
+      final last = DateTime(
+        streaks.lastActivityDate!.year,
+        streaks.lastActivityDate!.month,
+        streaks.lastActivityDate!.day,
+      );
+      if (last == todayDate) return;
+    }
+
+    if (streaks.shouldContinueStreak(today)) {
+      streaks.incrementStreak();
+    } else {
+      // Either first time or gap > 1 day → reset then start fresh
+      streaks.resetStreak();
+      streaks.incrementStreak();
+    }
+
+    await _isar.streaks.put(streaks);
   }
 }

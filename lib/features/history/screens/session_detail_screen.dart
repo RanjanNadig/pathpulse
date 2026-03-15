@@ -5,7 +5,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../providers/sessions_provider.dart';
 import '../../profile/providers/profile_provider.dart';
@@ -94,7 +93,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
           backgroundColor: isDark ? const Color(0xFF000000) : const Color(0xFFF5F5F5),
           appBar: AppBar(
             title: Text(
-              DateFormat('MMM d, yyyy').format(session.startTime as DateTime),
+              DateFormat('MMM d, yyyy').format(session.startTime),
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             actions: [
@@ -138,8 +137,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                           _buildTimeDetails(context, session, accentColor, isDark),
                           const SizedBox(height: 24),
 
-                          // Mood
-                          if (session.mood != null) _buildMoodSection(context, session, accentColor, isDark),
+                          // Mood — always shown, tappable to edit
+                          _buildMoodSection(context, session, accentColor, isDark),
                         ],
                       ),
                     ),
@@ -327,6 +326,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
     final distanceMeters = session.distanceInMeters as double;
     final steps = session.steps as int;
     final calories = session.calories as double;
+    // Determine which method was used for calorie calculation
+    final calorieMethod = (session.trackingMode == 'steps_only' ||
+            (session.trackingMode == 'both' && distanceMeters == 0))
+        ? 'step estimate'
+        : 'GPS + MET';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -384,7 +388,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
                 context,
                 icon: Icons.local_fire_department_outlined,
                 label: 'Calories',
-                value: '${calories.toStringAsFixed(0)} kcal',
+                value: '${calories.toStringAsFixed(0)} kcal\n$calorieMethod',
                 accentColor: accentColor,
                 isDark: isDark,
               ),
@@ -513,39 +517,168 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
   }
 
   Widget _buildMoodSection(BuildContext context, dynamic session, Color accentColor, bool isDark) {
-    final mood = session.mood as String;
+    final mood = session.mood as String?;
+    final hasMood = mood != null;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Text(
-            AppConstants.moodIcons[mood] ?? '🚶',
-            style: const TextStyle(fontSize: 32),
+    return GestureDetector(
+      onTap: () => _showMoodPicker(context, session.id as int, mood, accentColor, isDark),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: hasMood
+                ? accentColor.withValues(alpha: 0.2)
+                : (isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.06)),
           ),
-          const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'How you felt',
-                style: Theme.of(context).textTheme.bodySmall,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: hasMood
+                    ? accentColor.withValues(alpha: 0.12)
+                    : (isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05)),
+                borderRadius: BorderRadius.circular(14),
               ),
-              Text(
-                AppConstants.moodOptions[mood] ?? 'Normal Walk',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+              child: Icon(
+                hasMood
+                    ? (AppConstants.moodIcons[mood] ?? Icons.directions_walk_rounded)
+                    : Icons.add_rounded,
+                color: hasMood
+                    ? accentColor
+                    : (isDark ? Colors.white38 : Colors.black38),
+                size: 26,
               ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'How you felt',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    hasMood
+                        ? (AppConstants.moodOptions[mood] ?? 'Normal Walk')
+                        : 'Tap to add mood',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: hasMood
+                              ? null
+                              : (isDark ? Colors.white38 : Colors.black38),
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.edit_rounded,
+              size: 16,
+              color: isDark ? Colors.white24 : Colors.black26,
+            ),
+          ],
+        ),
       ),
     ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.1, end: 0);
+  }
+
+  void _showMoodPicker(BuildContext context, int sessionId, String? currentMood,
+      Color accentColor, bool isDark) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Handle
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white24 : Colors.black12,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('How did your walk feel?',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: AppConstants.moodOptions.entries.map((entry) {
+                final isSelected = entry.key == currentMood;
+                return GestureDetector(
+                  onTap: () async {
+                    Navigator.pop(context);
+                    await ref
+                        .read(sessionsNotifierProvider.notifier)
+                        .updateSessionMood(sessionId, entry.key);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? accentColor.withValues(alpha: 0.12)
+                          : (isDark
+                              ? Colors.white10
+                              : Colors.black.withValues(alpha: 0.05)),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected
+                            ? accentColor.withValues(alpha: 0.5)
+                            : Colors.transparent,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          AppConstants.moodIcons[entry.key] ??
+                              Icons.directions_walk_rounded,
+                          size: 18,
+                          color: isSelected
+                              ? accentColor
+                              : (isDark ? Colors.white70 : Colors.black54),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          entry.value,
+                          style: TextStyle(
+                            color: isSelected ? accentColor : null,
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showDeleteDialog(BuildContext context, int sessionId) {

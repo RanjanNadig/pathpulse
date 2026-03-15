@@ -176,3 +176,37 @@ final weeklySummariesProvider = FutureProvider<List<DailySummary>>((ref) async {
 
   return summaries;
 });
+
+// Monthly summaries — key is year * 100 + month (e.g. 202603 for March 2026)
+final monthlySummariesProvider =
+    FutureProvider.family<List<DailySummary>, int>((ref, monthKey) async {
+  final isar = ref.watch(isarProvider);
+  final year = monthKey ~/ 100;
+  final month = monthKey % 100;
+  final start = DateTime(year, month, 1);
+  final end = month == 12
+      ? DateTime(year + 1, 1, 1)
+      : DateTime(year, month + 1, 1);
+
+  return await isar.dailySummarys
+      .where()
+      .filter()
+      .dateGreaterThan(start.subtract(const Duration(seconds: 1)))
+      .dateLessThan(end)
+      .findAll();
+});
+
+// Last week (7–14 days ago) for week-over-week comparison
+final lastWeekSummariesProvider = FutureProvider<List<DailySummary>>((ref) async {
+  final isar = ref.watch(isarProvider);
+  final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+  final start = today.subtract(const Duration(days: 14));
+  final end = today.subtract(const Duration(days: 7));
+
+  return await isar.dailySummarys
+      .where()
+      .filter()
+      .dateGreaterThan(start.subtract(const Duration(seconds: 1)))
+      .dateLessThan(end.add(const Duration(seconds: 1)))
+      .findAll();
+});

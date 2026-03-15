@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../constants/app_constants.dart';
 
 class CalorieCalculator {
@@ -8,10 +10,7 @@ class CalorieCalculator {
     required int durationSeconds,
     required double speedMetersPerSecond,
   }) {
-    // Convert duration to hours
     final durationHours = durationSeconds / 3600;
-
-    // Determine MET based on speed
     final speedKmH = speedMetersPerSecond * 3.6;
     double met;
 
@@ -28,19 +27,13 @@ class CalorieCalculator {
     return met * weightKg * durationHours;
   }
 
-  /// Estimate calories from steps
-  /// Uses a simplified formula based on step count and body weight
+  /// Estimate calories from steps when GPS distance is unavailable
   static double estimateCaloriesFromSteps({
     required int steps,
     required double weightKg,
     required double heightCm,
   }) {
-    // Estimate distance from steps
-    final stepLength = heightCm * 0.00415; // Step length proportional to height
-    final distanceKm = steps * stepLength / 1000;
-
-    // Roughly 0.04-0.05 calories per step for moderate walking
-    final caloriesPerStep = 0.045 * (weightKg / 70); // Adjusted for weight
+    final caloriesPerStep = 0.045 * (weightKg / 70);
     return steps * caloriesPerStep;
   }
 }
@@ -52,99 +45,76 @@ class PaceCalculator {
     required double distanceMeters,
   }) {
     if (distanceMeters <= 0) return 0;
-
     final durationMinutes = durationSeconds / 60;
     final distanceKm = distanceMeters / 1000;
-
     return durationMinutes / distanceKm;
   }
 
   /// Format pace as MM:SS string
   static String formatPace(double paceMinutes) {
     if (paceMinutes <= 0 || paceMinutes.isInfinite) return '--:--';
-
     final minutes = paceMinutes.floor();
     final seconds = ((paceMinutes - minutes) * 60).round();
-
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 
   /// Calculate speed in m/s from pace
   static double paceToSpeed(double paceMinutes) {
     if (paceMinutes <= 0) return 0;
-
-    // pace is min/km, convert to m/s
-    // 1 km in paceMinutes minutes
-    // speed = 1000m / (paceMinutes * 60) seconds
     return 1000 / (paceMinutes * 60);
   }
 }
 
 class DistanceCalculator {
-  /// Calculate distance between two GPS coordinates using Haversine formula
+  /// Calculate distance between two GPS coordinates using the Haversine formula.
+  /// Returns distance in metres.
   static double haversineDistance(
     double lat1,
     double lon1,
     double lat2,
     double lon2,
   ) {
-    const double earthRadius = 6371000; // meters
+    const double earthRadius = 6371000; // metres
 
+    final dLat = _toRadians(lat2 - lat1);
+    final dLon = _toRadians(lon2 - lon1);
     final lat1Rad = _toRadians(lat1);
     final lat2Rad = _toRadians(lat2);
-    final deltaLat = _toRadians(lat2 - lat1);
-    final deltaLon = _toRadians(lon2 - lon1);
 
-    final a = (0.5 -
-            (0.5 * (deltaLat).cos()) +
-            (0.5 * (deltaLat).cos()) *
-                (1 - (deltaLon).cos())) /
-        2;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1Rad) *
+            math.cos(lat2Rad) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
 
-    final c = 2 * ((a).sqrt()).asin();
-
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
     return earthRadius * c;
   }
 
-  static double _toRadians(double degrees) {
-    return degrees * 0.017453292519943295;
-  }
+  static double _toRadians(double degrees) => degrees * math.pi / 180;
 
   /// Estimate steps from distance
   static int estimateStepsFromDistance(double distanceMeters, double heightCm) {
-    final stepLength = heightCm * 0.00415; // Step length proportional to height
+    final stepLength = heightCm * 0.00415;
     return (distanceMeters / stepLength).round();
   }
-}
-
-extension on double {
-  double cos() => 0.5 + (0.5 * (1 - (this * this)));
-  double sqrt() => this > 0 ? this : 0;
-  double asin() => this > 0 ? this : 0;
 }
 
 class GreetingHelper {
   static String getGreeting() {
     final hour = DateTime.now().hour;
-
-    if (hour < 12) {
-      return 'Good morning';
-    } else if (hour < 17) {
-      return 'Good afternoon';
-    } else {
-      return 'Good evening';
-    }
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
   }
 
   static String getGreetingWithName(String name) {
-    final firstName = _extractFirstName(name);
-    return '${getGreeting()}, $firstName';
+    return '${getGreeting()}, ${_extractFirstName(name)}';
   }
 
   static String _extractFirstName(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return 'Walker';
-    final parts = trimmed.split(RegExp(r'\s+'));
-    return parts.first;
+    return trimmed.split(RegExp(r'\s+')).first;
   }
 }

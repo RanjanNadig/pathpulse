@@ -6,7 +6,11 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../models/user_profile.dart';
+import '../../../models/goals.dart';
+import '../../../core/utils/app_prefs.dart';
+import '../../../services/biometric_service.dart';
 import '../../profile/providers/profile_provider.dart';
+import '../../dashboard/providers/goals_provider.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -24,6 +28,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _ageController = TextEditingController(text: '25');
   String _selectedGender = 'male';
   String _selectedAccentColor = 'neonGreen';
+  int _dailyStepGoal = 10000;
+  int _dailyDistanceKm = 5;
+  int _dailyCalorieGoal = 500;
+
+  // Security page state
+  bool _biometricAvailable = false;
+  bool _biometricEnabled = false;
+  bool _biometricCheckDone = false;
 
   final PageController _pageController = PageController();
   int _currentPage = 0;
@@ -39,7 +51,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _nextPage() {
-    if (_currentPage < 2) {
+    // Validate the profile form before leaving page 1
+    if (_currentPage == 1 && !(_formKey.currentState?.validate() ?? true)) {
+      return;
+    }
+    if (_currentPage < 4) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
@@ -69,6 +85,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
 
     await ref.read(userProfileProvider.notifier).createProfile(profile);
+
+    // Save goals chosen during onboarding
+    final goals = Goals.create(
+      dailyStepGoal: _dailyStepGoal,
+      dailyDistanceGoal: _dailyDistanceKm * 1000,
+      dailyCalorieGoal: _dailyCalorieGoal,
+    );
+    await ref.read(goalsProvider.notifier).updateGoals(goals);
+
+    // Save biometric preference chosen during onboarding
+    if (_biometricEnabled) {
+      await ref.read(appPrefsProvider.notifier).setBiometric(true);
+    }
 
     if (mounted) {
       Navigator.of(context).pushReplacement(
@@ -103,7 +132,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: [
                   _buildWelcomePage(accentColor, isDark),
                   _buildProfilePage(accentColor, isDark),
+                  _buildGoalsPage(accentColor, isDark),
                   _buildPreferencesPage(accentColor, isDark),
+                  _buildSecurityPage(accentColor, isDark),
                 ],
               ),
             ),
@@ -120,12 +151,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       child: Row(
-        children: List.generate(3, (index) {
+        children: List.generate(5, (index) {
           final isActive = index <= _currentPage;
           return Expanded(
             child: Container(
               height: 4,
-              margin: index < 2 ? const EdgeInsets.only(right: 8) : EdgeInsets.zero,
+              margin: index < 4 ? const EdgeInsets.only(right: 8) : EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: isActive ? accentColor : accentColor.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(2),
@@ -340,6 +371,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     accentColor: accentColor,
                     isDark: isDark,
                     keyboardType: TextInputType.number,
+                    validator: (v) {
+                      final n = double.tryParse(v ?? '');
+                      if (n == null || n < 50 || n > 300) return '50–300';
+                      return null;
+                    },
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -351,6 +387,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     accentColor: accentColor,
                     isDark: isDark,
                     keyboardType: TextInputType.number,
+                    validator: (v) {
+                      final n = double.tryParse(v ?? '');
+                      if (n == null || n < 10 || n > 500) return '10–500';
+                      return null;
+                    },
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -362,6 +403,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     accentColor: accentColor,
                     isDark: isDark,
                     keyboardType: TextInputType.number,
+                    validator: (v) {
+                      final n = int.tryParse(v ?? '');
+                      if (n == null || n < 1 || n > 120) return '1–120';
+                      return null;
+                    },
                   ),
                 ),
               ],
@@ -439,6 +485,268 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: accentColor, width: 2),
         ),
+      ),
+    );
+  }
+
+  Widget _buildGoalsPage(Color accentColor, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Set Your Daily Goals',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'These targets help you stay on track. You can change them anytime in the app.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: isDark ? Colors.white54 : Colors.black45,
+                ),
+          ),
+          const SizedBox(height: 36),
+
+          // Step goal
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(Icons.directions_walk_rounded,
+                          color: accentColor, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Daily Step Goal',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            '${_dailyStepGoal >= 1000 ? '${(_dailyStepGoal / 1000).toStringAsFixed(1)}k' : _dailyStepGoal} steps',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(
+                                  color: accentColor,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: accentColor,
+                    inactiveTrackColor: accentColor.withValues(alpha: 0.2),
+                    thumbColor: accentColor,
+                    overlayColor: accentColor.withValues(alpha: 0.12),
+                    trackHeight: 4,
+                  ),
+                  child: Slider(
+                    value: _dailyStepGoal.toDouble(),
+                    min: 2000,
+                    max: 25000,
+                    divisions: 23,
+                    onChanged: (v) =>
+                        setState(() => _dailyStepGoal = v.round()),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('2,000',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: isDark ? Colors.white38 : Colors.black38)),
+                    Text('25,000',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: isDark ? Colors.white38 : Colors.black38)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Distance goal
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00CFFF).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.route_rounded,
+                          color: Color(0xFF00CFFF), size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Daily Distance Goal',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            '$_dailyDistanceKm km',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(
+                                  color: const Color(0xFF00CFFF),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: const Color(0xFF00CFFF),
+                    inactiveTrackColor:
+                        const Color(0xFF00CFFF).withValues(alpha: 0.2),
+                    thumbColor: const Color(0xFF00CFFF),
+                    overlayColor:
+                        const Color(0xFF00CFFF).withValues(alpha: 0.12),
+                    trackHeight: 4,
+                  ),
+                  child: Slider(
+                    value: _dailyDistanceKm.toDouble(),
+                    min: 1,
+                    max: 20,
+                    divisions: 19,
+                    onChanged: (v) =>
+                        setState(() => _dailyDistanceKm = v.round()),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('1 km',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: isDark ? Colors.white38 : Colors.black38)),
+                    Text('20 km',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: isDark ? Colors.white38 : Colors.black38)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Calorie goal
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.local_fire_department_outlined,
+                          color: Colors.orange, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Daily Calorie Goal',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            '$_dailyCalorieGoal kcal',
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(
+                                  color: Colors.orange,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: Colors.orange,
+                    inactiveTrackColor: Colors.orange.withValues(alpha: 0.2),
+                    thumbColor: Colors.orange,
+                    overlayColor: Colors.orange.withValues(alpha: 0.12),
+                    trackHeight: 4,
+                  ),
+                  child: Slider(
+                    value: _dailyCalorieGoal.toDouble(),
+                    min: 100,
+                    max: 1500,
+                    divisions: 28,
+                    onChanged: (v) =>
+                        setState(() => _dailyCalorieGoal = v.round()),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('100 kcal',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: isDark ? Colors.white38 : Colors.black38)),
+                    Text('1,500 kcal',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: isDark ? Colors.white38 : Colors.black38)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -626,6 +934,190 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
+  Future<void> _checkBiometricAvailability() async {
+    if (_biometricCheckDone) return;
+    final available = await BiometricService.isAvailable();
+    if (mounted) {
+      setState(() {
+        _biometricAvailable = available;
+        _biometricCheckDone = true;
+      });
+    }
+  }
+
+  Future<void> _toggleBiometric(bool val) async {
+    if (!val) {
+      setState(() => _biometricEnabled = false);
+      return;
+    }
+    // Prompt to verify it works right here in onboarding
+    final ok = await BiometricService.authenticate();
+    if (mounted) setState(() => _biometricEnabled = ok);
+  }
+
+  Widget _buildSecurityPage(Color accentColor, bool isDark) {
+    // Kick off availability check when page is built
+    _checkBiometricAvailability();
+
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Secure Your Data',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'PathPulse stores all your data locally on this device. Enable biometric lock for an extra layer of privacy.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: isDark ? Colors.white54 : Colors.black45,
+                ),
+          ),
+          const SizedBox(height: 36),
+
+          // Biometric toggle card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: _biometricEnabled
+                  ? Border.all(color: accentColor, width: 1.5)
+                  : null,
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: (_biometricEnabled
+                                ? accentColor
+                                : (isDark ? Colors.white12 : Colors.black12))
+                            .withValues(alpha: _biometricEnabled ? 0.15 : 1.0),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Icon(
+                        Icons.fingerprint_rounded,
+                        size: 28,
+                        color: _biometricEnabled
+                            ? accentColor
+                            : (isDark ? Colors.white38 : Colors.black38),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Biometric Lock',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 15),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _biometricAvailable
+                                ? 'Fingerprint or Face ID to unlock the app'
+                                : 'No biometrics enrolled on this device',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                  color: isDark
+                                      ? Colors.white54
+                                      : Colors.black45,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _biometricEnabled,
+                      activeThumbColor: accentColor,
+                      activeTrackColor: accentColor.withValues(alpha: 0.4),
+                      onChanged: _biometricAvailable ? _toggleBiometric : null,
+                    ),
+                  ],
+                ),
+                if (_biometricEnabled) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.check_circle_rounded,
+                            color: accentColor, size: 16),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Biometric verified — lock is active',
+                          style: TextStyle(
+                              color: accentColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Skip note
+          Center(
+            child: Text(
+              'You can change this anytime in Settings → Security.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: isDark ? Colors.white38 : Colors.black38,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+
+          const Spacer(),
+
+          // Ready message at bottom
+          Center(
+            child: Column(
+              children: [
+                Icon(Icons.check_circle_outline,
+                    color: accentColor, size: 48),
+                const SizedBox(height: 12),
+                Text(
+                  'You\'re all set!',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Let\'s start tracking your walks',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: isDark ? Colors.white54 : Colors.black45,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildNavigationButtons(Color accentColor, bool isDark) {
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -669,7 +1161,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ),
               ),
               child: Text(
-                _currentPage == 2 ? 'Get Started' : 'Continue',
+                _currentPage == 4 ? 'Get Started' : 'Continue',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),

@@ -24,6 +24,8 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
   MapController? _mapController;
   final TextEditingController _moodController = TextEditingController();
   String? _selectedMood;
+  bool _stepsOnly = false; // tracking mode toggle
+  bool _gpsPermissionGranted = false;
 
   @override
   void initState() {
@@ -53,6 +55,24 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+    }
+
+    final granted = permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse;
+    if (mounted) setState(() => _gpsPermissionGranted = granted);
+
+    if (!granted && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Location permission is required for GPS tracking.'),
+          action: permission == LocationPermission.deniedForever
+              ? SnackBarAction(
+                  label: 'Settings',
+                  onPressed: Geolocator.openAppSettings,
+                )
+              : null,
+        ),
+      );
     }
   }
 
@@ -576,35 +596,140 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
   }
 
   Widget _buildStartButton(BuildContext context, Color accentColor) {
-    return SizedBox(
-      width: double.infinity,
-      height: 60,
-      child: ElevatedButton(
-        onPressed: () async {
-          final trackingNotifier = ref.read(trackingServiceProvider.notifier);
-          await trackingNotifier.startSession();
-          _centerMap(ref.read(locationServiceProvider));
-        },
-        style: ElevatedButton.styleFrom(
-          backgroundColor: accentColor,
-          foregroundColor: Colors.black,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      children: [
+        // Mode toggle
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.black.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              _modeChip(
+                context,
+                icon: Icons.route_rounded,
+                label: 'GPS + Steps',
+                selected: !_stepsOnly,
+                accentColor: accentColor,
+                isDark: isDark,
+                onTap: () => setState(() => _stepsOnly = false),
+              ),
+              _modeChip(
+                context,
+                icon: Icons.directions_walk_rounded,
+                label: 'Steps Only',
+                selected: _stepsOnly,
+                accentColor: accentColor,
+                isDark: isDark,
+                onTap: () => setState(() => _stepsOnly = true),
+              ),
+            ],
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.play_arrow_rounded, size: 28),
-            const SizedBox(width: 12),
-            const Text(
-              'Start Walking',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 60,
+          child: ElevatedButton(
+            onPressed: (!_stepsOnly && !_gpsPermissionGranted)
+                ? () async {
+                    // Re-request permission and try again
+                    final messenger = ScaffoldMessenger.of(context);
+                    await _checkPermissions();
+                    if (!_gpsPermissionGranted && mounted) {
+                      messenger.showSnackBar(
+                        const SnackBar(
+                            content:
+                                Text('Grant location permission to use GPS mode.')),
+                      );
+                    }
+                  }
+                : () async {
+                    final trackingNotifier =
+                        ref.read(trackingServiceProvider.notifier);
+                    await trackingNotifier.startSession(stepsOnly: _stepsOnly);
+                    if (!_stepsOnly) {
+                      _centerMap(ref.read(locationServiceProvider));
+                    }
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accentColor,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
-          ],
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(_stepsOnly
+                    ? Icons.directions_walk_rounded
+                    : Icons.play_arrow_rounded,
+                    size: 28),
+                const SizedBox(width: 12),
+                Text(
+                  _stepsOnly ? 'Start Counting' : 'Start Walking',
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ).animate().fadeIn().scale(duration: 300.ms, curve: Curves.elasticOut);
+  }
+
+  Widget _modeChip(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required Color accentColor,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? accentColor.withValues(alpha: 0.15) : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: selected ? accentColor.withValues(alpha: 0.5) : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon,
+                  size: 16,
+                  color: selected
+                      ? accentColor
+                      : (isDark ? Colors.white38 : Colors.black38)),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: selected
+                      ? accentColor
+                      : (isDark ? Colors.white54 : Colors.black45),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ).animate().fadeIn().scale(duration: 300.ms, curve: Curves.elasticOut);
+    );
   }
 
   Widget _buildTrackingControls(
@@ -686,7 +811,7 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
 
   void _centerMap(LocationState locationState) {
     if (locationState.currentPosition != null && _mapController != null) {
-      _mapController!.move(
+      _mapController?.move(
         LatLng(
           locationState.currentPosition!.latitude,
           locationState.currentPosition!.longitude,
@@ -729,11 +854,15 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _buildStopBottomSheet(context, trackingState),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) =>
+            _buildStopBottomSheet(ctx, trackingState, setSheetState),
+      ),
     );
   }
 
-  Widget _buildStopBottomSheet(BuildContext context, TrackingState trackingState) {
+  Widget _buildStopBottomSheet(
+      BuildContext context, TrackingState trackingState, StateSetter setSheetState) {
     final accentColor = ref.watch(currentAccentColorProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -778,7 +907,7 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
               final isSelected = _selectedMood == entry.key;
               return GestureDetector(
                 onTap: () {
-                  setState(() {
+                  setSheetState(() {
                     _selectedMood = entry.key;
                   });
                 },
@@ -794,9 +923,11 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        AppConstants.moodIcons[entry.key] ?? '',
-                        style: const TextStyle(fontSize: 20),
+                      Icon(
+                        AppConstants.moodIcons[entry.key] ??
+                            Icons.directions_walk_rounded,
+                        size: 20,
+                        color: isSelected ? accentColor : null,
                       ),
                       const SizedBox(width: 8),
                       Text(
