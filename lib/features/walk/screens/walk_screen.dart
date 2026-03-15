@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -6,7 +7,6 @@ import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../services/tracking_service.dart';
@@ -264,24 +264,63 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
             },
           ),
           children: [
-            // Tile layer
-            TileLayer(
-              urlTemplate: AppConstants.mapTileUrl,
-              userAgentPackageName: 'com.pathpulse.app',
-              maxZoom: AppConstants.maxMapZoom,
-            ),
-            // Route polyline
+            // Light mode: clean CARTO positron
+            // Dark mode: neon-tinted base + sharp label overlay
+            if (!isDark)
+              TileLayer(
+                urlTemplate: AppConstants.mapTileLightUrl,
+                userAgentPackageName: 'com.pathpulse.app',
+                maxZoom: AppConstants.maxMapZoom,
+              )
+            else ...[
+              // Base map with neon green color tint
+              ColorFiltered(
+                colorFilter: const ColorFilter.matrix(<double>[
+                  // R: strip red almost entirely
+                  0.10, 0.00, 0.00, 0, 0,
+                  // G: strong green channel + small offset so blacks glow faintly
+                  0.15, 0.85, 0.00, 0, 10,
+                  // B: derive from green for that teal neon feel
+                  0.00, 0.45, 0.35, 0, 0,
+                  // A: unchanged
+                  0.00, 0.00, 0.00, 1, 0,
+                ]),
+                child: TileLayer(
+                  urlTemplate: AppConstants.mapTileDarkBaseUrl,
+                  userAgentPackageName: 'com.pathpulse.app',
+                  maxZoom: AppConstants.maxMapZoom,
+                ),
+              ),
+              // Sharp white labels on top, unaffected by the tint
+              TileLayer(
+                urlTemplate: AppConstants.mapTileDarkLabelsUrl,
+                userAgentPackageName: 'com.pathpulse.app',
+                maxZoom: AppConstants.maxMapZoom,
+              ),
+            ],
+            // Route polyline — glowing neon line
             if (locationState.pathPoints.isNotEmpty)
               PolylineLayer(
                 polylines: [
+                  // Glow layer (wider, transparent)
+                  Polyline(
+                    points: locationState.pathPoints,
+                    color: accentColor.withValues(alpha: 0.25),
+                    strokeWidth: 12,
+                    strokeCap: StrokeCap.round,
+                    strokeJoin: StrokeJoin.round,
+                  ),
+                  // Main line
                   Polyline(
                     points: locationState.pathPoints,
                     color: accentColor,
                     strokeWidth: 4,
+                    strokeCap: StrokeCap.round,
+                    strokeJoin: StrokeJoin.round,
                   ),
                 ],
               ),
-            // Current location marker
+            // Current location marker — pulsing Uber-style dot
             if (locationState.currentPosition != null)
               MarkerLayer(
                 markers: [
@@ -290,21 +329,40 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
                       locationState.currentPosition!.latitude,
                       locationState.currentPosition!.longitude,
                     ),
-                    width: 24,
-                    height: 24,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: accentColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accentColor.withOpacity(0.4),
-                            blurRadius: 8,
-                            spreadRadius: 2,
+                    width: 48,
+                    height: 48,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Outer pulse ring
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: accentColor.withValues(alpha: 0.15),
+                            shape: BoxShape.circle,
                           ),
-                        ],
-                      ),
+                        ).animate(onPlay: (c) => c.repeat())
+                          .scale(begin: const Offset(0.6, 0.6), end: const Offset(1.0, 1.0), duration: 1500.ms, curve: Curves.easeOut)
+                          .fadeOut(begin: 1.0, duration: 1500.ms, curve: Curves.easeOut),
+                        // Inner dot
+                        Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: accentColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                            boxShadow: [
+                              BoxShadow(
+                                color: accentColor.withValues(alpha: 0.5),
+                                blurRadius: 10,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -312,19 +370,38 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
           ],
         ),
 
-        // Recenter button
+        // Recenter button — frosted glass
         Positioned(
           right: 16,
           top: 16,
-          child: FloatingActionButton(
-            mini: true,
-            backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-            onPressed: () => _centerMap(locationState),
-            child: Icon(Icons.my_location, color: accentColor),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: GestureDetector(
+                onTap: () => _centerMap(locationState),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : Colors.white.withValues(alpha: 0.75),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.15)
+                          : Colors.black.withValues(alpha: 0.08),
+                    ),
+                  ),
+                  child: Icon(Icons.my_location, color: accentColor, size: 20),
+                ),
+              ),
+            ),
           ),
         ),
 
-        // Stats overlay
+        // Stats overlay — frosted glass card
         Positioned(
           left: 16,
           right: 16,
@@ -336,75 +413,120 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
   }
 
   Widget _buildStatsOverlay(BuildContext context, TrackingState trackingState, Color accentColor, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
+    // Per-metric accent colors for visual variety
+    const Color colorDistance = Color(0xFF00CFFF);  // cyan
+    const Color colorCalories = Color(0xFFFF6B35);  // orange
+    const Color colorPace     = Color(0xFFFFD60A);  // amber
+
+    final Color textPrimary   = isDark ? Colors.white         : const Color(0xFF1A1A1A);
+    final Color textSecondary = isDark ? Colors.white60       : Colors.black54;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.72)
+                : Colors.white.withValues(alpha: 0.88),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : Colors.black.withValues(alpha: 0.08),
+            ),
           ),
-        ],
-      ),
-      child: Column(
-        children: [
-          // Duration
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Column(
             children: [
-              Icon(Icons.timer_outlined, color: accentColor, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                _formatDuration(trackingState.durationSeconds),
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              // Duration row
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.timer_outlined, color: accentColor, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    _formatDuration(trackingState.durationSeconds),
+                    style: TextStyle(
+                      fontFamily: 'Datatype',
+                      fontSize: 28,
                       fontWeight: FontWeight.w700,
                       color: accentColor,
+                      letterSpacing: 1,
                     ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Divider
+              Container(
+                height: 1,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.transparent,
+                      (isDark ? Colors.white : Colors.black).withValues(alpha: 0.15),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Stats row
+              Row(
+                children: [
+                  _buildStatColumn(context,
+                    icon: Icons.directions_walk_rounded,
+                    value: NumberFormat('#,###').format(trackingState.steps),
+                    label: 'Steps',
+                    iconColor: accentColor,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                  ),
+                  _buildStatDivider(isDark),
+                  _buildStatColumn(context,
+                    icon: Icons.route_rounded,
+                    value: trackingState.distanceMeters >= 1000
+                        ? '${(trackingState.distanceMeters / 1000).toStringAsFixed(2)} km'
+                        : '${trackingState.distanceMeters.toStringAsFixed(0)} m',
+                    label: 'Distance',
+                    iconColor: colorDistance,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                  ),
+                  _buildStatDivider(isDark),
+                  _buildStatColumn(context,
+                    icon: Icons.local_fire_department_outlined,
+                    value: trackingState.calories.toStringAsFixed(0),
+                    label: 'Calories',
+                    iconColor: colorCalories,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                  ),
+                  _buildStatDivider(isDark),
+                  _buildStatColumn(context,
+                    icon: Icons.speed_rounded,
+                    value: PaceCalculator.formatPace(trackingState.averagePace),
+                    label: 'Pace',
+                    iconColor: colorPace,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          // Stats row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildStatColumn(
-                context,
-                icon: Icons.directions_walk_rounded,
-                value: NumberFormat('#,###').format(trackingState.steps),
-                label: 'Steps',
-                accentColor: accentColor,
-              ),
-              _buildStatColumn(
-                context,
-                icon: Icons.route_rounded,
-                value: trackingState.distanceMeters >= 1000
-                    ? '${(trackingState.distanceMeters / 1000).toStringAsFixed(2)} km'
-                    : '${trackingState.distanceMeters.toStringAsFixed(0)} m',
-                label: 'Distance',
-                accentColor: accentColor,
-              ),
-              _buildStatColumn(
-                context,
-                icon: Icons.local_fire_department_outlined,
-                value: trackingState.calories.toStringAsFixed(0),
-                label: 'Calories',
-                accentColor: accentColor,
-              ),
-              _buildStatColumn(
-                context,
-                icon: Icons.speed_rounded,
-                value: PaceCalculator.formatPace(trackingState.averagePace),
-                label: 'Pace',
-                accentColor: accentColor,
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _buildStatDivider(bool isDark) {
+    return Container(
+      width: 1,
+      height: 36,
+      color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.12),
     );
   }
 
@@ -413,23 +535,34 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
     required IconData icon,
     required String value,
     required String label,
-    required Color accentColor,
+    required Color iconColor,
+    required Color textPrimary,
+    required Color textSecondary,
   }) {
-    return Column(
-      children: [
-        Icon(icon, color: accentColor, size: 20),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-        ),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, color: iconColor, size: 20),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontFamily: 'Datatype',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: textPrimary,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: textSecondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -652,7 +785,7 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: isSelected ? accentColor.withOpacity(0.1) : (isDark ? Colors.white10 : Colors.black5),
+                    color: isSelected ? accentColor.withOpacity(0.1) : (isDark ? Colors.white10 : Colors.black.withOpacity(0.05)),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: isSelected ? accentColor : Colors.transparent,
@@ -686,7 +819,7 @@ class _WalkScreenState extends ConsumerState<WalkScreen> with TickerProviderStat
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: isDark ? Colors.white10 : Colors.black5,
+              color: isDark ? Colors.white10 : Colors.black.withOpacity(0.05),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(

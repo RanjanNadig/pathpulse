@@ -137,6 +137,14 @@ class GreetingHelper {
   }
 
   static String getGreetingWithName(String name) {
-    return '${getGreeting()}, $name';
+    final firstName = _extractFirstName(name);
+    return '${getGreeting()}, $firstName';
+  }
+
+  static String _extractFirstName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'Walker';
+    final parts = trimmed.split(RegExp(r'\s+'));
+    return parts.first;
   }
 }

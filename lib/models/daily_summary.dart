@@ -4,8 +4,7 @@ part 'daily_summary.g.dart';
 
 @collection
 class DailySummary {
-  @Id()
-  int? id;
+  Id? id;
 
   // Date (stored as DateTime at midnight)
   DateTime date = DateTime.now();
@@ -28,7 +27,9 @@ class DailySummary {
   DailySummary.create({required this.date});
 
   // Helper getters
+  @ignore
   double get totalDistanceInKm => totalDistanceInMeters / 1000;
+  @ignore
   Duration get totalDuration => Duration(seconds: totalDurationInSeconds);
 
   String get formattedDuration {

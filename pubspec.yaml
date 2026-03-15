@@ -31,7 +31,6 @@ dependencies:
 
   # Background Service
   flutter_background_service: ^5.0.10
-  flutter_background_service_android: ^8.0.0
   flutter_local_notifications: ^18.0.1
 
   # Permissions
@@ -60,7 +59,7 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   isar_generator: ^3.1.0+1
   build_runner: ^2.4.13
-  riverpod_generator: ^2.6.3
+  riverpod_generator: ^2.4.0
   vector_graphics_compiler: ^1.1.16
 
 flutter:
@@ -71,14 +70,7 @@ flutter:
     - assets/animations/
     - assets/fonts/
 
-  # Uncomment the fonts section below if you have the Datatype font files
-  # Download from: https://franktisellano.github.io/datatype/
-  #
-  # fonts:
-  #   - family: Datatype
-  #     fonts:
-  #       - asset: assets/fonts/Datatype-Regular.ttf
-  #       - asset: assets/fonts/Datatype-Medium.ttf
-  #         weight: 500
-  #       - asset: assets/fonts/Datatype-Bold.ttf
-  #         weight: 700
+  fonts:
+    - family: Datatype
+      fonts:
+        - asset: assets/fonts/Datatype-VariableFont_wdth,wght.ttf

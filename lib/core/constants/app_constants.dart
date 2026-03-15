@@ -52,7 +52,17 @@ class AppConstants {
   static const double defaultMapZoom = 15.0;
   static const double minMapZoom = 10.0;
   static const double maxMapZoom = 18.0;
-  static const String mapTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  // CARTO tiles — minimal styled, no API key required
+  // Dark mode uses two layers: tinted base + sharp label overlay
+  static const String mapTileDarkBaseUrl =
+      'https://a.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}.png';
+  static const String mapTileDarkLabelsUrl =
+      'https://a.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}.png';
+  // Keep full versions for light mode and history screen fallback
+  static const String mapTileDarkUrl =
+      'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+  static const String mapTileLightUrl =
+      'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
 
   // Notification channel
   static const String notificationChannelId = 'pathpulse_tracking';

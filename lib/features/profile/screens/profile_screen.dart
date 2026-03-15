@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../models/user_profile.dart';
 import '../providers/profile_provider.dart';
 import '../../dashboard/providers/goals_provider.dart';
+import '../../settings/screens/settings_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -34,13 +35,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _loadProfile() {
     final profile = ref.read(userProfileProvider).profile;
     if (profile != null) {
-      _nameController.text = profile.name;
-      _heightController.text = profile.height.toString();
-      _weightController.text = profile.weight.toString();
-      _ageController.text = profile.age.toString();
-      _selectedGender = profile.gender;
-      _selectedAccentColor = profile.accentColor;
+      _loadProfileFromModel(profile);
     }
+  }
+
+  void _loadProfileFromModel(UserProfile profile) {
+    _nameController.text = profile.name;
+    _heightController.text = profile.height.toString();
+    _weightController.text = profile.weight.toString();
+    _ageController.text = profile.age.toString();
+    _selectedGender = profile.gender;
+    _selectedAccentColor = profile.accentColor;
+    if (mounted) setState(() {});
   }
 
   @override
@@ -81,6 +87,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final profileState = ref.watch(userProfileProvider);
     final accentColor = ref.watch(currentAccentColorProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Sync local state when profile updates from external changes
+    ref.listen(userProfileProvider, (previous, next) {
+      final prevProfile = previous?.profile;
+      final nextProfile = next.profile;
+      if (nextProfile != null && prevProfile != nextProfile && !_isEditing) {
+        _loadProfileFromModel(nextProfile);
+      }
+    });
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF000000) : const Color(0xFFF5F5F5),
@@ -145,6 +160,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ],
           ),
         ),
+        IconButton(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            );
+          },
+          icon: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accentColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.settings_outlined, color: accentColor),
+          ),
+        ).animate().fadeIn(delay: 250.ms).scale(),
         IconButton(
           onPressed: () {
             setState(() {
@@ -698,7 +729,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     BuildContext context, {
     required String title,
     required int currentValue,
-    required Function(int) onSave,
+    required Future<void> Function(int) onSave,
   }) {
     final controller = TextEditingController(text: currentValue.toString());
 
@@ -719,11 +750,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final value = int.tryParse(controller.text);
               if (value != null && value > 0) {
-                onSave(value);
-                Navigator.pop(context);
+                await onSave(value);
+                ref.invalidate(goalsProvider);
+                if (mounted) Navigator.pop(context);
               }
             },
             child: const Text('Save'),

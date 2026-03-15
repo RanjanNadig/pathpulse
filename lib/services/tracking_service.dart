@@ -5,6 +5,7 @@ import 'package:isar/isar.dart';
 import '../models/walk_session.dart';
 import '../models/gps_path.dart';
 import '../models/daily_summary.dart';
+import '../models/goals.dart';
 import '../models/user_profile.dart';
 import '../database/isar_provider.dart';
 import 'location_service.dart';
@@ -259,7 +260,7 @@ class TrackingService extends StateNotifier<TrackingState> {
 
     await _isar.writeTxn(() async {
       // Find or create daily summary
-      var summary = await _isar.dailySummaries
+      var summary = await _isar.dailySummarys
           .where()
           .filter()
           .dateEqualTo(today)
@@ -284,7 +285,7 @@ class TrackingService extends StateNotifier<TrackingState> {
             summary.totalDistanceInMeters >= goals.dailyDistanceGoal;
       }
 
-      await _isar.dailySummaries.put(summary);
+      await _isar.dailySummarys.put(summary);
     });
   }
 }

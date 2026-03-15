@@ -125,7 +125,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           return Expanded(
             child: Container(
               height: 4,
-              margin: EdgeInsets.symmetric(horizontal: index < 2 ? const EdgeInsets.only(right: 8) : EdgeInsets.zero),
+              margin: index < 2 ? const EdgeInsets.only(right: 8) : EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: isActive ? accentColor : accentColor.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(2),

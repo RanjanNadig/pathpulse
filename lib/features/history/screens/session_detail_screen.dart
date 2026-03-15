@@ -8,6 +8,8 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../providers/sessions_provider.dart';
+import '../../profile/providers/profile_provider.dart';
+import '../../../core/utils/helpers.dart';
 
 class SessionDetailScreen extends ConsumerStatefulWidget {
   final int sessionId;
@@ -214,7 +216,9 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> with 
       ),
       children: [
         TileLayer(
-          urlTemplate: AppConstants.mapTileUrl,
+          urlTemplate: isDark
+              ? AppConstants.mapTileDarkUrl
+              : AppConstants.mapTileLightUrl,
           userAgentPackageName: 'com.pathpulse.app',
         ),
         if (displayPoints.isNotEmpty)

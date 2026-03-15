@@ -4,8 +4,7 @@ part 'gps_path.g.dart';
 
 @collection
 class GPSPath {
-  @Id()
-  int? id;
+  Id? id;
 
   // Reference to the walk session
   final int sessionId;

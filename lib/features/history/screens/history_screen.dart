@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../providers/sessions_provider.dart';
+import '../../profile/providers/profile_provider.dart';
 import 'session_detail_screen.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {

@@ -40,7 +40,7 @@ class AppTheme {
         surface: Colors.white,
         onSurface: Colors.black87,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: Colors.white,
         elevation: 2,
         shape: RoundedRectangleBorder(
@@ -76,7 +76,7 @@ class AppTheme {
         surface: const Color(0xFF1A1A1A),
         onSurface: Colors.white,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: const Color(0xFF1A1A1A),
         elevation: 4,
         shape: RoundedRectangleBorder(
@@ -101,123 +101,25 @@ class AppTheme {
   }
 
   static TextTheme _buildTextTheme(Color textColor) {
-    // Font family with fallback - uses Datatype if available, otherwise falls back to system fonts
-    // The app will work fine without the font - Flutter automatically falls back to system fonts
     const String fontFamily = 'Datatype';
-    const List<String> fontFamilyFallback = [
-      'Roboto',      // Android default
-      'SF Pro Display', // iOS
-      'Segoe UI',    // Windows
-      'Ubuntu',      // Linux
-      'sans-serif',  // Generic fallback
-    ];
+    const List<FontVariation> variations = [FontVariation('wdth', 100.0)];
 
     return TextTheme(
-      displayLarge: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 57,
-        fontWeight: FontWeight.w700,
-        color: textColor,
-      ),
-      displayMedium: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 45,
-        fontWeight: FontWeight.w700,
-        color: textColor,
-      ),
-      displaySmall: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 36,
-        fontWeight: FontWeight.w700,
-        color: textColor,
-      ),
-      headlineLarge: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 32,
-        fontWeight: FontWeight.w700,
-        color: textColor,
-      ),
-      headlineMedium: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 28,
-        fontWeight: FontWeight.w500,
-        color: textColor,
-      ),
-      headlineSmall: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 24,
-        fontWeight: FontWeight.w500,
-        color: textColor,
-      ),
-      titleLarge: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 22,
-        fontWeight: FontWeight.w500,
-        color: textColor,
-      ),
-      titleMedium: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        color: textColor,
-      ),
-      titleSmall: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        color: textColor,
-      ),
-      bodyLarge: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 16,
-        fontWeight: FontWeight.w400,
-        color: textColor,
-      ),
-      bodyMedium: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 14,
-        fontWeight: FontWeight.w400,
-        color: textColor,
-      ),
-      bodySmall: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 12,
-        fontWeight: FontWeight.w400,
-        color: textColor.withOpacity(0.7),
-      ),
-      labelLarge: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        color: textColor,
-      ),
-      labelMedium: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        color: textColor,
-      ),
-      labelSmall: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-        fontSize: 11,
-        fontWeight: FontWeight.w500,
-        color: textColor.withOpacity(0.7),
-      ),
+      displayLarge: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 57, fontWeight: FontWeight.w700, color: textColor),
+      displayMedium: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 45, fontWeight: FontWeight.w700, color: textColor),
+      displaySmall: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 36, fontWeight: FontWeight.w700, color: textColor),
+      headlineLarge: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 32, fontWeight: FontWeight.w700, color: textColor),
+      headlineMedium: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 28, fontWeight: FontWeight.w500, color: textColor),
+      headlineSmall: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 24, fontWeight: FontWeight.w500, color: textColor),
+      titleLarge: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 22, fontWeight: FontWeight.w500, color: textColor),
+      titleMedium: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 16, fontWeight: FontWeight.w500, color: textColor),
+      titleSmall: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 14, fontWeight: FontWeight.w500, color: textColor),
+      bodyLarge: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 16, fontWeight: FontWeight.w400, color: textColor),
+      bodyMedium: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 14, fontWeight: FontWeight.w400, color: textColor),
+      bodySmall: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 12, fontWeight: FontWeight.w400, color: textColor.withValues(alpha: 0.7)),
+      labelLarge: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 14, fontWeight: FontWeight.w500, color: textColor),
+      labelMedium: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 12, fontWeight: FontWeight.w500, color: textColor),
+      labelSmall: TextStyle(fontFamily: fontFamily, fontVariations: variations, fontSize: 11, fontWeight: FontWeight.w500, color: textColor.withValues(alpha: 0.7)),
     );
   }
 

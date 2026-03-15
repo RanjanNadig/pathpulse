@@ -67,13 +67,13 @@ class StreaksNotifier extends StateNotifier<Streaks?> {
   }
 
   Future<void> loadStreaks() async {
-    final streaks = await _isar.streakss.get(0);
+    final streaks = await _isar.streaks.get(0);
     if (streaks != null) {
       state = streaks;
     } else {
       state = Streaks();
       await _isar.writeTxn(() async {
-        await _isar.streakss.put(state!);
+        await _isar.streaks.put(state!);
       });
     }
   }
@@ -105,7 +105,7 @@ class StreaksNotifier extends StateNotifier<Streaks?> {
     }
 
     await _isar.writeTxn(() async {
-      await _isar.streakss.put(streaks);
+      await _isar.streaks.put(streaks);
     });
 
     state = streaks;
@@ -119,7 +119,7 @@ class StreaksNotifier extends StateNotifier<Streaks?> {
     if (streaks.shouldResetStreak(today)) {
       streaks.resetStreak();
       await _isar.writeTxn(() async {
-        await _isar.streakss.put(streaks);
+        await _isar.streaks.put(streaks);
       });
       state = streaks;
     }
@@ -146,7 +146,7 @@ class DailySummaryNotifier extends StateNotifier<DailySummary?> {
       DateTime.now().day,
     );
 
-    var summary = await _isar.dailySummaries
+    var summary = await _isar.dailySummarys
         .where()
         .filter()
         .dateEqualTo(today)
@@ -167,7 +167,7 @@ final weeklySummariesProvider = FutureProvider<List<DailySummary>>((ref) async {
   final now = DateTime.now();
   final weekAgo = now.subtract(const Duration(days: 7));
 
-  final summaries = await isar.dailySummaries
+  final summaries = await isar.dailySummarys
       .where()
       .filter()
       .dateGreaterThan(weekAgo)

@@ -4,8 +4,7 @@ part 'walk_session.g.dart';
 
 @collection
 class WalkSession {
-  @Id()
-  int? id;
+  Id? id;
 
   // Timing
   DateTime startTime = DateTime.now();
@@ -41,8 +40,10 @@ class WalkSession {
   });
 
   // Helper getters
+  @ignore
   Duration get duration => Duration(seconds: durationInSeconds);
 
+  @ignore
   double get distanceInKm => distanceInMeters / 1000;
 
   String get formattedDuration {

@@ -13,7 +13,7 @@ import '../../../services/tracking_service.dart';
 import '../../walk/screens/walk_screen.dart';
 import '../../history/screens/history_screen.dart';
 import '../../profile/screens/profile_screen.dart';
-import '../../settings/screens/settings_screen.dart';
+
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -166,23 +166,6 @@ class DashboardContent extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    // Settings button
-                    IconButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                        );
-                      },
-                      icon: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: accentColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(Icons.settings_outlined, color: accentColor),
-                      ),
-                    ).animate().fadeIn(delay: 300.ms).scale(),
                   ],
                 ),
 
@@ -205,7 +188,7 @@ class DashboardContent extends ConsumerWidget {
                 const SizedBox(height: 24),
 
                 // Weekly chart
-                _buildWeeklyChart(context, accentColor, isDark).animate().fadeIn(delay: 600.ms),
+                _buildWeeklyChart(context, ref, accentColor, isDark).animate().fadeIn(delay: 600.ms),
 
                 const SizedBox(height: 24),
 
@@ -460,7 +443,7 @@ class DashboardContent extends ConsumerWidget {
     );
   }
 
-  Widget _buildWeeklyChart(BuildContext context, Color accentColor, bool isDark) {
+  Widget _buildWeeklyChart(BuildContext context, WidgetRef ref, Color accentColor, bool isDark) {
     final weeklyData = ref.watch(weeklySummariesProvider);
 
     return Container(
@@ -570,7 +553,7 @@ class DashboardContent extends ConsumerWidget {
           show: true,
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
-              show: true,
+              showTitles: true,
               getTitlesWidget: (value, meta) {
                 final index = value.toInt();
                 final dayIndex = (todayIndex - 6 + index) % 7;
@@ -589,9 +572,9 @@ class DashboardContent extends ConsumerWidget {
               },
             ),
           ),
-          leftTitles: const AxisTitles(sideTitles: SideTitles(show: false)),
-          topTitles: const AxisTitles(sideTitles: SideTitles(show: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(show: false)),
+          leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),
         borderData: FlBorderData(show: false),
         gridData: const FlGridData(show: false),
