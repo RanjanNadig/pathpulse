@@ -1,0 +1,9 @@
+targets:
+  $default:
+    builders:
+      isar_generator:
+        enabled: true
+        options:
+          # Generate the isar_collection.g.dart file
+          generate_for:
+            - lib/models/*.dart

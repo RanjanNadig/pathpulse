@@ -1,0 +1,61 @@
+class AppConstants {
+  // App name
+  static const String appName = 'PathPulse';
+  static const String appTagline = 'Track Your Journey';
+
+  // GPS tracking settings
+  static const int gpsUpdateIntervalSeconds = 5;
+  static const int gpsUpdateDistanceMeters = 5;
+  static const double gpsAccuracyThresholdMeters = 30.0;
+
+  // Step estimation
+  static const double averageStepLengthMeters = 0.762; // Average adult step length
+
+  // MET values for walking (Metabolic Equivalent of Task)
+  static const double metWalkingSlow = 2.0; // < 3.2 km/h
+  static const double metWalkingModerate = 3.5; // 3.2 - 4.7 km/h
+  static const double metWalkingBrisk = 5.0; // 4.8 - 6.4 km/h
+  static const double metWalkingFast = 6.5; // > 6.4 km/h
+
+  // Default goals
+  static const int defaultStepGoal = 10000;
+  static const int defaultDistanceGoal = 5000; // meters
+  static const int defaultWeeklyDistanceGoal = 35000; // meters
+  static const int defaultWeeklyActiveDaysGoal = 5;
+
+  // Mood options
+  static const Map<String, String> moodOptions = {
+    'great': 'Great Walk',
+    'normal': 'Normal Walk',
+    'tired': 'Tired',
+    'stressed': 'Stressed',
+    'energetic': 'Energetic',
+  };
+
+  // Mood icons
+  static const Map<String, String> moodIcons = {
+    'great': '😊',
+    'normal': '😐',
+    'tired': '😴',
+    'stressed': '😰',
+    'energetic': '⚡',
+  };
+
+  // Accent colors
+  static const Map<String, String> accentColorNames = {
+    'neonGreen': 'Neon Green',
+    'neonRed': 'Neon Red',
+    'neonYellow': 'Neon Yellow',
+  };
+
+  // Map settings
+  static const double defaultMapZoom = 15.0;
+  static const double minMapZoom = 10.0;
+  static const double maxMapZoom = 18.0;
+  static const String mapTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  // Notification channel
+  static const String notificationChannelId = 'pathpulse_tracking';
+  static const String notificationChannelName = 'Walking Tracking';
+  static const int notificationId = 1;
+}
